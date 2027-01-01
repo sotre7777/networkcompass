@@ -23,7 +23,7 @@ Both are starting points. You name your own categories, lists and stages.
 - **Opening lines** in your languages, each written for one person, each checked against your own rules
 - **A plain answer on fit**: how much of your network sits in your target at all, and whether you need another route
 - **An app to work the list**: your own lists and stages, a Today view, touchpoint logging, check-in reminders, job-change alerts and outreach results. On a Mac it is a native app with notifications, a Dock badge and a menu-bar list. On Windows and Linux it runs in your browser, on your own computer
-- **LinkedIn beside your contacts** (Mac app): chat on LinkedIn in a panel next to the contact, insert their opening line into the message box, and log the conversation as a touchpoint with one click, without copying between windows
+- **LinkedIn beside your contacts** (Mac app): chat on LinkedIn in a panel next to the contact, insert their opening line into the message box, and bring the latest messages into the touchpoint form with one click, without copying between windows
 - **Notes for Claude**: write "former colleague, informal, move to Warm network" on a contact in the app, run `/process-notes`, and Claude applies it and rewrites the opening line
 
 ## Quick start

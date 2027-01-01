@@ -64,43 +64,108 @@ final class LinkedInBrowser: NSObject, ObservableObject, WKNavigationDelegate, W
         return nil
     }
 
-    /// What to log: the text you selected, or else the last messages of the chat that is open.
-    func capture() async -> String? {
-        let js = """
-        const sel = String(window.getSelection() || '').trim();
-        if (sel) return sel;
-        const items = [...document.querySelectorAll('li.msg-s-message-list__event')];
-        let who = '', out = [];
-        for (const li of items) {
-          const n = li.querySelector('.msg-s-message-group__name');
-          if (n) who = n.textContent.trim();
+    /// LinkedIn puts messaging in an embedded frame, so look through the page, its frames and its components.
+    private static let roots = """
+        const roots = [];
+        const walk = r => {
+          roots.push(r);
+          for (const el of r.querySelectorAll('*')) {
+            if (el.shadowRoot) walk(el.shadowRoot);
+            if (el.tagName === 'IFRAME') { try { if (el.contentDocument) walk(el.contentDocument); } catch (e) {} }
+          }
+        };
+        walk(document);
+        const all = q => roots.flatMap(r => [...r.querySelectorAll(q)]);
+        const clean = e => e ? e.textContent.replace(/\\s+/g, ' ').trim() : '';
+
+        """
+
+    /// What to log: the text you selected, or else the latest day of the chat that is open.
+    func capture() async -> ChatCapture? {
+        let js = Self.roots + """
+        for (const r of roots) {
+          const s = r.defaultView ? r.defaultView.getSelection() : (r.getSelection ? r.getSelection() : null);
+          const t = String(s || '').trim();
+          if (t) return JSON.stringify({ partner: '', messages: [{ day: '', who: '', text: t }] });
+        }
+        const list = all('.msg-s-message-list__event').filter(e => e.getClientRects().length);
+        let day = '', who = '', out = [];
+        for (const li of list) {
+          const d = clean(li.querySelector('.msg-s-message-list__time-heading'));
+          if (d) day = d;
+          const n = clean(li.querySelector('.msg-s-message-group__name'));
+          if (n) who = n;
           for (const b of li.querySelectorAll('.msg-s-event-listitem__body')) {
-            const t = b.textContent.replace(/\\s+/g, ' ').trim();
-            if (t) out.push((who ? who + ': ' : '') + (t.length > 600 ? t.slice(0, 600) + '…' : t));
+            const t = clean(b);
+            if (t) out.push({ day: day, who: who, text: t });
           }
         }
-        return out.slice(-15).join('\\n');
+        const last = out.length ? out[out.length - 1].day : '';
+        const title = all('.msg-entity-lockup__entity-title').filter(e => e.getClientRects().length)[0];
+        return JSON.stringify({ partner: clean(title), messages: out.filter(m => m.day === last) });
         """
         let r = try? await web.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .defaultClient)
-        let s = (r as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return s.isEmpty ? nil : s
+        guard let s = r as? String, let c = try? JSONDecoder().decode(ChatCapture.self, from: Data(s.utf8)), !c.messages.isEmpty else { return nil }
+        return c
     }
 
     /// Types text into the message box you clicked in. Sending stays your own click.
     func insert(_ text: String) async -> Bool {
-        let js = """
-        let el = document.activeElement;
-        if (!el || !(el.isContentEditable || el.tagName === 'TEXTAREA')) {
-          const boxes = [...document.querySelectorAll('.msg-form__contenteditable[contenteditable="true"]')];
-          el = boxes[boxes.length - 1];
+        let js = Self.roots + """
+        const ok = e => e && (e.isContentEditable || e.tagName === 'TEXTAREA');
+        let el = roots.map(r => r.activeElement).find(ok);
+        if (!el) {
+          el = all('.msg-form__contenteditable[contenteditable="true"]').pop();
           if (el) el.focus();
         }
         if (!el) return false;
-        document.execCommand('insertText', false, t);
-        return true;
+        return el.ownerDocument.execCommand('insertText', false, t);
         """
         let r = try? await web.callAsyncJavaScript(js, arguments: ["t": text], in: nil, contentWorld: .defaultClient)
         return (r as? Bool) ?? false
+    }
+}
+
+struct ChatMessage: Codable, Hashable {
+    var day: String
+    var who: String
+    var text: String
+    var line: String { who.isEmpty ? text : "\(who): \(text)" }
+
+    /// Is this message already part of a text, whatever the line breaks?
+    func isIn(_ s: String) -> Bool { Self.flat(s).contains(Self.flat(text)) }
+    private static func flat(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+}
+
+struct ChatCapture: Codable {
+    var partner: String
+    var messages: [ChatMessage]
+
+    /// LinkedIn's day heading as a date: "Today", "Yesterday", "Monday", "Feb 18" or "Feb 18, 2025"
+    static func date(_ heading: String, now: Date = Date()) -> Date? {
+        let h = heading.lowercased(), cal = Calendar.current
+        if h == "today" { return now }
+        if h == "yesterday" { return cal.date(byAdding: .day, value: -1, to: now) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        if let i = f.weekdaySymbols.firstIndex(where: { $0.lowercased() == h }) {
+            let back = (cal.component(.weekday, from: now) - 1 - i + 7) % 7
+            return cal.date(byAdding: .day, value: -(back == 0 ? 7 : back), to: now)
+        }
+        f.dateFormat = "MMM d, yyyy"
+        if let d = f.date(from: heading) { return d }
+        guard let d = f.date(from: "\(heading), \(cal.component(.year, from: now))") else { return nil }
+        return d > now ? cal.date(byAdding: .year, value: -1, to: d) : d
+    }
+
+    /// Does the chat look like it is with this contact? Unknown counts as yes.
+    func matches(_ name: String) -> Bool {
+        func words(_ s: String) -> [String] {
+            s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).split { !$0.isLetter }.map(String.init)
+        }
+        let p = words(partner), n = words(name)
+        guard !p.isEmpty, let first = n.first, let last = n.last else { return true }
+        return p.contains(first) && p.contains(last)
     }
 }
 
@@ -187,7 +252,7 @@ struct LinkedInPane: View {
             if c != nil {
                 Button { log() } label: { Label("Log to \(firstName)", systemImage: "square.and.arrow.down") }
                     .buttonStyle(.borderedProminent).tint(Theme.accent)
-                    .help("Adds the selected text, or the open chat, to this contact's touchpoint form")
+                    .help("Adds the selected text, or the latest day of the open chat, to this contact's touchpoint form")
             }
         }
         .font(Theme.body(12))
@@ -205,9 +270,17 @@ struct LinkedInPane: View {
     private func log() {
         guard let id = contactID else { return }
         Task {
-            if let text = await b.capture() {
-                NotificationCenter.default.post(name: .logFromLinkedIn, object: id, userInfo: ["text": text])
-                message = "Added to the touchpoint form. Check it, then press Log touchpoint."
+            if let chat = await b.capture() {
+                let logged = c?.interactions.map(\.summary) ?? []
+                let fresh = chat.messages.filter { m in !logged.contains { m.isIn($0) } }
+                guard !fresh.isEmpty else {
+                    message = "These messages are already in \(firstName)'s history."
+                    return
+                }
+                NotificationCenter.default.post(name: .logFromLinkedIn, object: id, userInfo: ["messages": fresh])
+                message = chat.matches(c?.name ?? "")
+                    ? "Added to the touchpoint form. Check it, then press Log touchpoint."
+                    : "This chat is with \(chat.partner), but it was added to \(c?.name ?? "")'s form. Check before you log it."
             } else {
                 message = "Nothing to log yet. Open the chat with \(firstName), or select the messages you want, then try again."
             }

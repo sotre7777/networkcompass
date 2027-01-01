@@ -41,11 +41,12 @@ struct DetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onReceive(NotificationCenter.default.publisher(for: .logFromLinkedIn)) { n in
-                guard n.object as? String == id, let text = n.userInfo?["text"] as? String else { return }
+                guard n.object as? String == id, let all = n.userInfo?["messages"] as? [ChatMessage] else { return }
                 logType = "LinkedIn"
-                logDate = Date()
-                let body = "LinkedIn chat:\n" + text
-                logSummary = logSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? body : logSummary + "\n\n" + body
+                logDate = all.last.flatMap { ChatCapture.date($0.day) } ?? Date()
+                let text = all.filter { !$0.isIn(logSummary) }.map(\.line).joined(separator: "\n")
+                let draft = logSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+                logSummary = [draft, text].filter { !$0.isEmpty }.joined(separator: "\n")
                 withAnimation { proxy.scrollTo("log", anchor: .top) }
             }
             }

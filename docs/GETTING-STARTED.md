@@ -144,14 +144,14 @@ Chat on LinkedIn without leaving the app, and log what was said without copying 
 3. Pick a contact. The panel's buttons now work for that person:
    - **Messages** opens your LinkedIn inbox. **[Name]'s profile**, or **Open beside** under Contact details, opens their profile in the panel.
    - **Insert opener**: click in the LinkedIn message box first, then pick the opening line. It is typed in for you. **You still press Send yourself.**
-   - **Log to [name]**: select the part of the chat you want to keep and click it. It lands in **What happened** on the contact, with Channel set to LinkedIn. With nothing selected, it takes the last 15 messages of the chat that is open. Check the text, then press **Log touchpoint**.
+   - **Log to [name]**: open the chat with this person and click it. The messages from the latest day land in **What happened**, with the date and Channel filled in. Messages you already logged are skipped. To log something else, select that text first. Check the form, then press **Log touchpoint** to save it.
    - **Show [name]**: appears when the profile in the panel belongs to someone in your list, and jumps to them.
 
 Good to know:
 - **Opening a profile shows you in that person's "Who viewed your profile"**, so the panel never opens one by itself. It only loads a page when you click.
 - **Links to other websites open in your normal browser.**
-- **Logging without a selection depends on how LinkedIn builds its pages.** If LinkedIn changes them, it may stop working; selecting the text yourself keeps working.
-- **The panel only acts when you click.** It does not scroll, collect or send anything by itself, which keeps it within LinkedIn's rules on automated tools.
+- **Logging without a selection depends on how LinkedIn builds its pages.** If LinkedIn changes them, it may stop working; copying and pasting the text yourself always works.
+- **The panel only acts when you click.** It does not scroll, collect or send anything by itself. LinkedIn's terms do restrict software that copies content from its site, and **Log to [name]** could fall under that, so decide for yourself whether to use it. You can always type your own summary instead.
 - **The browser version does not have this panel**, because LinkedIn blocks being shown inside another page. There, the LinkedIn address on a contact opens the profile in a new tab.
 
 ## If something goes wrong
